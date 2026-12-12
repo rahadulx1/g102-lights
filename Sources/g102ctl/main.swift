@@ -18,17 +18,16 @@ func run(_ s: G102Session) throws {
         let n = args.dropFirst().map { UInt8($0, radix: 16)! }
         let r = try s.request(featureIndex: n[0], function: n[1], params: Array(n.dropFirst(2)))
         print(hex(r.params))
-    case "listen": // listen [seconds] [hostmode] — spike: button spy notifications
+    case "listen": // listen [seconds] — host mode + Button Spy; prints DPI presses
         let secs = args.count > 1 ? Double(args[1]) ?? 10 : 10
-        let spy = try s.featureIndex(for: 0x8110)!
-        let onboard = try s.featureIndex(for: 0x8100)!
-        if args.contains("hostmode") { try s.request(featureIndex: onboard, function: 1, params: [0x02]) }
-        try s.request(featureIndex: spy, function: 1)
-        print("spying for \(Int(secs))s — press buttons")
-        s.pumpNotifications(for: secs) { r in print(String(format: "fi=%02X fn=%d ", r.featureIndex, r.function) + hex(Array(r.params.prefix(4)))) }
-        try s.request(featureIndex: spy, function: 2)
-        if args.contains("hostmode") { try s.request(featureIndex: onboard, function: 1, params: [0x01]) }
-        print("spy stopped")
+        s.onSpyMask = { mask in print(MouseButton.pressedInSpyMask(mask).contains(.dpi) ? "dpi down" : "up") }
+        try s.setButtonSpy(true)
+        print("listening for \(Int(secs))s — press DPI")
+        fflush(stdout)
+        let end = Date().addingTimeInterval(secs)
+        while Date() < end { CFRunLoopRunInMode(.defaultMode, 0.05, true) }
+        try s.setButtonSpy(false)
+        print("stopped")
     case "feat": // feat <featureID hex>
         let id = UInt16(args[1], radix: 16)!
         print(try s.featureIndex(for: id).map { String(format: "index 0x%02X", $0) } ?? "not supported")

@@ -72,6 +72,10 @@ public final class G102Session: @unchecked Sendable {
     private var pending: [[UInt8]] = []
     private var valid = true
     private var featureCache: [UInt16: UInt8?] = [:]
+    /// Index of 0x8110 once known; spy notifications on it go to `onSpyMask`.
+    var spyFeatureIndex: UInt8?
+    /// Called (asynchronously, on main) with the pressed-buttons mask from Button Spy notifications.
+    public var onSpyMask: ((UInt16) -> Void)?
 
     /// `device` must already be opened.
     init(device: IOHIDDevice) {
@@ -80,7 +84,14 @@ public final class G102Session: @unchecked Sendable {
         IOHIDDeviceRegisterInputReportCallback(device, inputBuffer, Self.bufferSize, { ctx, _, _, _, _, report, length in
             let s = Unmanaged<G102Session>.fromOpaque(ctx!).takeUnretainedValue()
             guard s.valid else { return }
-            s.pending.append(Array(UnsafeBufferPointer(start: report, count: length)))
+            let bytes = Array(UnsafeBufferPointer(start: report, count: length))
+            if let r = HIDPPResponse(bytes), !r.isError, r.softwareID == 0, r.function == 0,
+               let spy = s.spyFeatureIndex, r.featureIndex == spy, r.params.count >= 2 {
+                let mask = UInt16(r.params[0]) << 8 | UInt16(r.params[1])
+                DispatchQueue.main.async { s.onSpyMask?(mask) }
+                return
+            }
+            s.pending.append(bytes)
         }, ctx)
         // The manager already schedules matched devices on the main run loop.
     }
@@ -125,17 +136,6 @@ public final class G102Session: @unchecked Sendable {
             guard valid else { throw G102Error.notConnected }
         }
         throw G102Error.timeout
-    }
-
-    /// Pumps the run loop for `duration`, passing every unsolicited HID++ report (software ID 0) to `handler`.
-    public func pumpNotifications(for duration: TimeInterval, handler: (HIDPPResponse) -> Void) {
-        let deadline = Date().addingTimeInterval(duration)
-        while Date() < deadline && valid {
-            while !pending.isEmpty {
-                if let r = HIDPPResponse(pending.removeFirst()), r.softwareID == 0 { handler(r) }
-            }
-            CFRunLoopRunInMode(.defaultMode, 0.01, true)
-        }
     }
 
     /// Looks up a feature's index via the root feature (0x0000). nil = not supported.
