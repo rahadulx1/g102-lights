@@ -53,11 +53,15 @@ final class LightingController: ObservableObject {
                 guard let self else { return }
                 self.connected = true
                 self.permissionNeeded = false
+                self.lastError = nil
                 self.apply(self.state)
             }
         }
         monitor.onDisconnect = { [weak self] in
-            MainActor.assumeIsolated { self?.connected = false }
+            MainActor.assumeIsolated {
+                self?.connected = false
+                self?.lastError = nil
+            }
         }
         monitor.onOpenFailed = { [weak self] code in
             MainActor.assumeIsolated {
@@ -130,6 +134,7 @@ final class LightingController: ObservableObject {
         }
         do {
             try session.apply(s)
+            connected = true
             lastError = nil
         } catch G102Error.notConnected {
             connected = false

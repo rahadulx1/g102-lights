@@ -67,7 +67,8 @@ public final class G102Monitor: @unchecked Sendable {
 /// One open HID++ channel to the mouse. Not thread-safe: use from the main thread only.
 public final class G102Session: @unchecked Sendable {
     let device: IOHIDDevice
-    private var inputBuffer = [UInt8](repeating: 0, count: 64)
+    private static let bufferSize = 64
+    private let inputBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: G102Session.bufferSize)
     private var pending: [[UInt8]] = []
     private var valid = true
     private var featureCache: [UInt16: UInt8?] = [:]
@@ -76,16 +77,26 @@ public final class G102Session: @unchecked Sendable {
     init(device: IOHIDDevice) {
         self.device = device
         let ctx = Unmanaged.passUnretained(self).toOpaque()
-        inputBuffer.withUnsafeMutableBufferPointer { buf in
-            IOHIDDeviceRegisterInputReportCallback(device, buf.baseAddress!, buf.count, { ctx, _, _, _, _, report, length in
-                let s = Unmanaged<G102Session>.fromOpaque(ctx!).takeUnretainedValue()
-                s.pending.append(Array(UnsafeBufferPointer(start: report, count: length)))
-            }, ctx)
-        }
-        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDDeviceRegisterInputReportCallback(device, inputBuffer, Self.bufferSize, { ctx, _, _, _, _, report, length in
+            let s = Unmanaged<G102Session>.fromOpaque(ctx!).takeUnretainedValue()
+            guard s.valid else { return }
+            s.pending.append(Array(UnsafeBufferPointer(start: report, count: length)))
+        }, ctx)
+        // The manager already schedules matched devices on the main run loop.
     }
 
-    func invalidate() { valid = false }
+    /// Stops callbacks into this session and closes the device. Safe to call more than once.
+    func invalidate() {
+        guard valid else { return }
+        valid = false
+        IOHIDDeviceRegisterInputReportCallback(device, inputBuffer, Self.bufferSize, nil, nil)
+        IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+    }
+
+    deinit {
+        invalidate()
+        inputBuffer.deallocate()
+    }
 
     /// Sends a long HID++ request and waits (pumping the run loop) for its reply.
     @discardableResult

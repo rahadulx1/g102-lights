@@ -1,6 +1,12 @@
 public struct RGB: Codable, Equatable, Hashable, Sendable {
     public var r: UInt8, g: UInt8, b: UInt8
     public init(r: UInt8, g: UInt8, b: UInt8) { self.r = r; self.g = g; self.b = b }
+
+    /// From 0...1 components (e.g. NSColor); out-of-range values such as wide-gamut colors are clamped.
+    public init(unitRed: Double, green: Double, blue: Double) {
+        func byte(_ v: Double) -> UInt8 { UInt8((min(max(v.isFinite ? v : 0, 0), 1) * 255).rounded()) }
+        self.init(r: byte(unitRed), g: byte(green), b: byte(blue))
+    }
 }
 
 public enum Mode: String, Codable, CaseIterable, Sendable {
@@ -32,7 +38,7 @@ public struct LightingState: Codable, Equatable, Sendable {
     /// The color a given zone shows, honoring link and custom-mode rules.
     public func color(forZone zone: Int) -> RGB {
         let fallback = zoneColors.first ?? RGB(r: 255, g: 255, b: 255)
-        let perZone = mode == .custom || !linkZones
+        let perZone = mode == .custom && !linkZones
         guard perZone, zoneColors.indices.contains(zone) else { return fallback }
         return zoneColors[zone]
     }

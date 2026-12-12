@@ -27,6 +27,16 @@ func controlLogicTests() {
         s.setOff(false)
         expectEqual(s.current, breathing)
     }
+    test("onAfterZeroBrightnessIsVisible") {
+        let s = PresetStore(defaults: freshDefaults())
+        var dark = breathing
+        dark.brightness = 0
+        s.current = dark
+        s.setOff(true)
+        s.setOff(false)
+        expectEqual(s.current.mode, .breathing)
+        expectEqual(s.current.brightness, LightingState.default.brightness)
+    }
     test("onWithoutHistoryUsesDefault") {
         let s = PresetStore(defaults: freshDefaults())
         s.current.mode = .off

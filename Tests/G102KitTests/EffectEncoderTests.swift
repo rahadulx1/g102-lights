@@ -71,12 +71,25 @@ func effectEncoderTests() {
     }
     test("needsPerLED") {
         expect(EffectEncoder.needsPerLED(state(.custom, linked: false)))
-        expect(EffectEncoder.needsPerLED(state(.solid, linked: false)))
+        expect(!EffectEncoder.needsPerLED(state(.solid, linked: false)))
+        expect(!EffectEncoder.needsPerLED(state(.custom, linked: true)))
         expect(!EffectEncoder.needsPerLED(state(.solid, linked: true)))
         expect(!EffectEncoder.needsPerLED(state(.breathing, linked: false)))
         expect(!EffectEncoder.needsPerLED(state(.custom, linked: false, brightness: 0)))
     }
 
+    test("linkedCustomShowsOneColor") {
+        let colors = [red, RGB(r: 0, g: 255, b: 0), RGB(r: 0, g: 0, b: 255)]
+        let s = state(.custom, colors: colors, linked: true)
+        expectEqual(s.color(forZone: 2), red)
+    }
+    test("unlinkedSolidShowsOneColor") {
+        let colors = [red, RGB(r: 0, g: 255, b: 0), RGB(r: 0, g: 0, b: 255)]
+        expectEqual(state(.solid, colors: colors, linked: false).color(forZone: 1), red)
+    }
+    test("rgbFromUnitClamps") {
+        expectEqual(RGB(unitRed: 1.2, green: -0.1, blue: 0.5), RGB(r: 255, g: 0, b: 128))
+    }
     test("stateJSONRoundTrip") {
         let s = state(.custom, colors: [red, RGB(r: 1, g: 2, b: 3)], linked: false, speed: 0.3, brightness: 0.7)
         let back = try JSONDecoder().decode(LightingState.self, from: JSONEncoder().encode(s))

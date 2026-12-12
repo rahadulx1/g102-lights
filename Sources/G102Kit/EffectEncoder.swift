@@ -29,7 +29,7 @@ public enum EffectEncoder {
     /// True when the state can only be shown with per-LED colors (different colors per zone).
     public static func needsPerLED(_ state: LightingState) -> Bool {
         guard effect(for: state) == .fixed else { return false }
-        return state.mode == .custom || !state.linkZones
+        return state.mode == .custom && !state.linkZones
     }
 
     public static func clusterParams(for state: LightingState) -> [UInt8] {

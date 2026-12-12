@@ -63,6 +63,7 @@ public extension PresetStore {
         } else if current.mode == .off {
             current = lastOnState ?? .default
             if current.mode == .off { current = .default }
+            if current.brightness <= 0 { current.brightness = LightingState.default.brightness }
         }
     }
 }

@@ -139,9 +139,7 @@ struct PopoverView: View {
             },
             set: { color in
                 guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return }
-                let rgb = RGB(r: UInt8((ns.redComponent * 255).rounded()),
-                              g: UInt8((ns.greenComponent * 255).rounded()),
-                              b: UInt8((ns.blueComponent * 255).rounded()))
+                let rgb = RGB(unitRed: ns.redComponent, green: ns.greenComponent, blue: ns.blueComponent)
                 var s = c.state
                 while s.zoneColors.count < EffectEncoder.ledCount { s.zoneColors.append(s.zoneColors.first ?? rgb) }
                 if s.mode == .custom && !s.linkZones {
