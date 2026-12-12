@@ -53,3 +53,16 @@ public final class PresetStore {
         d.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 }
+
+public extension PresetStore {
+    /// Off remembers the current look; on restores it (or the default look).
+    func setOff(_ off: Bool) {
+        if off {
+            if current.mode != .off { lastOnState = current }
+            current.mode = .off
+        } else if current.mode == .off {
+            current = lastOnState ?? .default
+            if current.mode == .off { current = .default }
+        }
+    }
+}

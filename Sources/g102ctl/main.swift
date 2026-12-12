@@ -43,6 +43,12 @@ monitor.onConnect = { s in
     do { try run(s) } catch { print("error: \(error)"); exit(2) }
     done = true
 }
+monitor.onOpenFailed = { r in
+    print(r == G102Monitor.notPermitted
+          ? "Input Monitoring permission needed for this terminal (System Settings → Privacy & Security)"
+          : String(format: "Could not open mouse: 0x%08X", r))
+    exit(3)
+}
 monitor.start()
 let deadline = Date().addingTimeInterval(2)
 while !done && Date() < deadline { CFRunLoopRunInMode(.defaultMode, 0.05, true) }

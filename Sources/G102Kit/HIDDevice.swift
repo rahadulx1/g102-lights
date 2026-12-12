@@ -17,10 +17,13 @@ public enum G102Error: Error, CustomStringConvertible {
 /// Watches for the G102 LIGHTSYNC HID++ interface. All callbacks run on the main run loop.
 public final class G102Monitor: @unchecked Sendable {
     public static let vendorID = 0x046D
+    public static let notPermitted: Int32 = Int32(bitPattern: 0xE00002E2)
     public static let productIDs = [0xC092] // G102 / G203 LIGHTSYNC
 
     public var onConnect: ((G102Session) -> Void)?
     public var onDisconnect: (() -> Void)?
+    /// Called when the mouse is present but can't be opened (e.g. Input Monitoring not granted).
+    public var onOpenFailed: ((Int32) -> Void)?
     public private(set) var session: G102Session?
 
     private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -46,7 +49,9 @@ public final class G102Monitor: @unchecked Sendable {
 
     private func attach(_ device: IOHIDDevice) {
         guard session == nil else { return }
-        guard let s = G102Session(device: device) else { return }
+        let r = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        guard r == kIOReturnSuccess else { onOpenFailed?(r); return }
+        let s = G102Session(device: device)
         session = s
         onConnect?(s)
     }
@@ -67,13 +72,9 @@ public final class G102Session: @unchecked Sendable {
     private var valid = true
     private var featureCache: [UInt16: UInt8?] = [:]
 
-    init?(device: IOHIDDevice) {
+    /// `device` must already be opened.
+    init(device: IOHIDDevice) {
         self.device = device
-        let r = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard r == kIOReturnSuccess else {
-            FileHandle.standardError.write(Data(String(format: "G102: open failed 0x%08X\n", r).utf8))
-            return nil
-        }
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         inputBuffer.withUnsafeMutableBufferPointer { buf in
             IOHIDDeviceRegisterInputReportCallback(device, buf.baseAddress!, buf.count, { ctx, _, _, _, _, report, length in

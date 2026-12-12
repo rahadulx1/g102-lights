@@ -9,6 +9,7 @@ let package = Package(
     targets: [
         .target(name: "G102Kit"),
         .executableTarget(name: "g102ctl", dependencies: ["G102Kit"]),
+        .executableTarget(name: "G102Lights", dependencies: ["G102Kit"]),
         .executableTarget(name: "G102KitTests", dependencies: ["G102Kit"], path: "Tests/G102KitTests"),
     ],
     swiftLanguageModes: [.v5]
