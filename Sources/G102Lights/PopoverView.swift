@@ -34,6 +34,8 @@ struct PopoverView: View {
             .disabled(c.isOff)
             .opacity(c.isOff ? 0.45 : 1)
             Divider()
+            buttonsSection
+            Divider()
             presetsSection
             Divider()
             Toggle("Launch at login", isOn: $c.launchAtLogin)
@@ -97,6 +99,29 @@ struct PopoverView: View {
             PaletteGrid(current: c.state.color(forZone: c.editingZone), pick: c.setColor, more: c.openColorPanel)
         default:
             EmptyView()
+        }
+    }
+
+    private var buttonsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Buttons").font(.subheadline.weight(.semibold))
+            if c.accessibilityNeeded {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Button remaps need Accessibility permission so the app can send clicks and media keys.")
+                        .font(.caption)
+                    Button("Open Settings") { c.openAccessibilitySettings() }
+                }
+                .padding(8)
+                .background(.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+            }
+            ForEach(MouseButton.allCases, id: \.self) { button in
+                Picker(button.title, selection: Binding(
+                    get: { c.buttonMap.action(for: button) },
+                    set: { c.setAction($0, for: button) })) {
+                    ForEach(ButtonAction.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+            }
         }
     }
 

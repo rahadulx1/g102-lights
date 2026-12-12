@@ -16,6 +16,20 @@ final class LightingController: ObservableObject {
     }
     @Published private(set) var presets: [Preset]
     @Published var presetName = ""
+    @Published var buttonMap: ButtonMap {
+        didSet {
+            guard buttonMap != oldValue else { return }
+            store.buttonMap = buttonMap
+            remapper.map = buttonMap
+            syncButtons()
+        }
+    }
+    /// Remaps are set but macOS hasn't granted Accessibility yet.
+    @Published private(set) var accessibilityNeeded = false
+    private let remapper = ButtonRemapper()
+    private var spyActive = false
+    private var spyDirty = false
+    private var trustTimer: Timer?
     /// Zone whose color the palette edits (Zones mode, unlinked).
     @Published var selectedZone = 0
     private let colorPanel = ColorPanelBridge()
@@ -44,6 +58,8 @@ final class LightingController: ObservableObject {
     private init() {
         state = store.current
         presets = store.presets
+        buttonMap = store.buttonMap
+        remapper.map = store.buttonMap
         writer = Coalescer(interval: 0.05) { [weak self] s in
             MainActor.assumeIsolated { self?.apply(s) }
         }
@@ -53,11 +69,18 @@ final class LightingController: ObservableObject {
         }
         monitor.onConnect = { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, let session = self.monitor.session else { return }
                 self.connected = true
                 self.permissionNeeded = false
                 self.lastError = nil
+                session.onSpyMask = { [weak self] mask in
+                    MainActor.assumeIsolated {
+                        self?.remapper.dpi(pressed: MouseButton.pressedInSpyMask(mask).contains(.dpi))
+                    }
+                }
+                self.spyActive = false // a fresh connection starts in onboard mode
                 self.apply(self.state)
+                self.syncButtons()
             }
         }
         monitor.onDisconnect = { [weak self] in
@@ -81,6 +104,12 @@ final class LightingController: ObservableObject {
                 MainActor.assumeIsolated { self?.reapply() }
             }
         }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restoreOnboardMode() }
+        }
+        syncButtons()
         checkGHub()
         Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkGHub() }
@@ -127,11 +156,66 @@ final class LightingController: ObservableObject {
     func applyPreset(_ id: UUID) {
         store.apply(id)
         state = store.current
+        buttonMap = store.buttonMap
     }
 
     func deletePreset(_ id: UUID) {
         store.delete(id)
         presets = store.presets
+    }
+
+    func setAction(_ action: ButtonAction, for button: MouseButton) {
+        var m = buttonMap
+        m.actions[button] = action == .default ? nil : action
+        buttonMap = m
+    }
+
+    func openAccessibilitySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    /// Starts the event tap (needs Accessibility) and puts the mouse in host mode when DPI is remapped.
+    private func syncButtons() {
+        let anyRemap = MouseButton.allCases.contains { buttonMap.action(for: $0) != .default }
+        if anyRemap && !remapper.isRunning {
+            if remapper.isTrusted {
+                remapper.start()
+            } else if trustTimer == nil {
+                remapper.promptForTrust()
+                trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.remapper.isTrusted else { return }
+                        self.trustTimer?.invalidate()
+                        self.trustTimer = nil
+                        self.remapper.start()
+                        self.accessibilityNeeded = false
+                    }
+                }
+            }
+        }
+        accessibilityNeeded = anyRemap && !remapper.isTrusted
+        syncSpy()
+    }
+
+    private func syncSpy() {
+        guard !applying else { spyDirty = true; return }
+        let want = buttonMap.needsHostMode
+        guard want != spyActive, let session = monitor.session else { return }
+        applying = true
+        defer { applying = false }
+        do {
+            try session.setButtonSpy(want)
+            spyActive = want
+        } catch {
+            lastError = "Buttons: \(error)"
+        }
+    }
+
+    /// Give DPI back to the mouse when the app quits.
+    private func restoreOnboardMode() {
+        guard spyActive, let session = monitor.session else { return }
+        try? session.setButtonSpy(false)
+        spyActive = false
     }
 
     func openInputMonitoringSettings() {
@@ -155,6 +239,7 @@ final class LightingController: ObservableObject {
         defer {
             applying = false
             if let next = queued { queued = nil; apply(next) }
+            if spyDirty { spyDirty = false; syncSpy() }
         }
         do {
             try session.apply(s)
