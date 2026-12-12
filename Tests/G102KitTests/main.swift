@@ -2,6 +2,7 @@ import Foundation
 
 hidppPacketTests()
 effectEncoderTests()
+presetStoreTests()
 
 if failures > 0 {
     print("FAILED: \(failures) failure(s)")
