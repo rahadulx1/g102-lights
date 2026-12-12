@@ -16,6 +16,9 @@ final class LightingController: ObservableObject {
     }
     @Published private(set) var presets: [Preset]
     @Published var presetName = ""
+    /// Zone whose color the palette edits (Zones mode, unlinked).
+    @Published var selectedZone = 0
+    private let colorPanel = ColorPanelBridge()
     @Published private(set) var connected = false
     @Published private(set) var permissionNeeded = false
     @Published private(set) var gHubRunning = false
@@ -85,6 +88,27 @@ final class LightingController: ObservableObject {
     }
 
     var isOff: Bool { state.mode == .off }
+
+    /// Zone the palette currently edits; 0 whenever all zones share one color.
+    var editingZone: Int { state.mode == .custom && !state.linkZones ? selectedZone : 0 }
+
+    /// Sets the color of the zone being edited (or every zone when they share one color).
+    func setColor(_ rgb: RGB) {
+        var s = state
+        while s.zoneColors.count < EffectEncoder.ledCount { s.zoneColors.append(s.zoneColors.first ?? rgb) }
+        if s.mode == .custom && !s.linkZones {
+            s.zoneColors[min(selectedZone, EffectEncoder.ledCount - 1)] = rgb
+        } else {
+            s.zoneColors = Array(repeating: rgb, count: EffectEncoder.ledCount)
+        }
+        state = s
+    }
+
+    func openColorPanel() {
+        colorPanel.open(with: state.color(forZone: editingZone)) { [weak self] rgb in
+            MainActor.assumeIsolated { self?.setColor(rgb) }
+        }
+    }
 
     func setOff(_ off: Bool) {
         store.current = state

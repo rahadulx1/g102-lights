@@ -79,18 +79,22 @@ struct PopoverView: View {
     @ViewBuilder private var colors: some View {
         switch c.state.mode {
         case .solid, .breathing:
-            ColorPicker("Color", selection: colorBinding(0), supportsOpacity: false)
+            PaletteGrid(current: c.state.color(forZone: 0), pick: c.setColor, more: c.openColorPanel)
         case .custom:
             Toggle("Link zones", isOn: $c.state.linkZones)
-            if c.state.linkZones {
-                ColorPicker("All zones", selection: colorBinding(0), supportsOpacity: false)
-            } else {
-                HStack {
+            if !c.state.linkZones {
+                HStack(spacing: 14) {
                     ForEach(0..<EffectEncoder.ledCount, id: \.self) { i in
-                        ColorPicker("Zone \(i + 1)", selection: colorBinding(i), supportsOpacity: false)
+                        VStack(spacing: 4) {
+                            SwatchButton(color: c.state.color(forZone: i), selected: c.selectedZone == i, size: 30) {
+                                c.selectedZone = i
+                            }
+                            Text("Zone \(i + 1)").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
+            PaletteGrid(current: c.state.color(forZone: c.editingZone), pick: c.setColor, more: c.openColorPanel)
         default:
             EmptyView()
         }
@@ -129,25 +133,5 @@ struct PopoverView: View {
 
     private var modeBinding: Binding<Mode> {
         Binding(get: { c.state.mode == .off ? .solid : c.state.mode }, set: { c.state.mode = $0 })
-    }
-
-    private func colorBinding(_ zone: Int) -> Binding<Color> {
-        Binding(
-            get: {
-                let rgb = c.state.color(forZone: zone)
-                return Color(.sRGB, red: Double(rgb.r) / 255, green: Double(rgb.g) / 255, blue: Double(rgb.b) / 255)
-            },
-            set: { color in
-                guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return }
-                let rgb = RGB(unitRed: ns.redComponent, green: ns.greenComponent, blue: ns.blueComponent)
-                var s = c.state
-                while s.zoneColors.count < EffectEncoder.ledCount { s.zoneColors.append(s.zoneColors.first ?? rgb) }
-                if s.mode == .custom && !s.linkZones {
-                    s.zoneColors[zone] = rgb
-                } else {
-                    s.zoneColors = Array(repeating: rgb, count: EffectEncoder.ledCount)
-                }
-                c.state = s
-            })
     }
 }
