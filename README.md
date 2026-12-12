@@ -57,3 +57,7 @@ Quit from the menu, then delete `~/Applications/G102 Lights.app` and remove it f
 ## Credits
 
 The HID++ byte layout for this mouse follows OpenRGB's `LogitechG203LController`, and was checked against a real G102.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Not affiliated with or endorsed by Logitech.
