@@ -16,6 +16,7 @@ Zones needs the app running. The mouse goes back to its saved effect when it is 
 Needs macOS 14+ and the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
+scripts/setup-signing.sh              # once: creates a local signing certificate (see Permission below)
 scripts/build-app.sh --install        # builds and copies to ~/Applications
 open ~/Applications/"G102 Lights.app"
 ```
@@ -26,8 +27,13 @@ The mouse's lighting controls share a USB connection with a keyboard-type input,
 **Input Monitoring** permission. On first launch, approve the prompt, or go to
 System Settings → Privacy & Security → Input Monitoring and turn on **G102 Lights**. Then click **Relaunch** in the menu.
 
-The app is signed ad hoc, so every rebuild counts as a new app to macOS. If it stops connecting after a
-rebuild, turn G102 Lights off and on again in Input Monitoring (or remove it and add it again).
+Button remaps also need **Accessibility** permission, so the app can send clicks and media keys.
+
+Run `scripts/setup-signing.sh` once before building. It creates a self-signed certificate called
+"G102 Lights Local Signing" in your login keychain, so every build has the same signing identity and macOS keeps
+both permissions across rebuilds. Without it, builds are signed ad hoc, which makes macOS treat each build as a new
+app, and you have to grant the permissions again. The certificate only signs this app on your Mac. To remove it,
+delete it in Keychain Access.
 
 ## G HUB
 

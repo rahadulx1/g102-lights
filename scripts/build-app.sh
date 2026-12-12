@@ -11,7 +11,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/G102Lights"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-codesign --force --deep --sign - "$APP"
+# Use the stable local identity (scripts/setup-signing.sh) so macOS keeps permissions across rebuilds;
+# fall back to ad-hoc signing, which makes macOS treat every build as a new app.
+IDENTITY="G102 Lights Local Signing"
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+    codesign --force --deep --sign "$IDENTITY" "$APP"
+else
+    echo "warning: \"$IDENTITY\" not found; signing ad hoc (run scripts/setup-signing.sh to keep permissions across rebuilds)"
+    codesign --force --deep --sign - "$APP"
+fi
 echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
