@@ -127,6 +127,17 @@ public final class G102Session: @unchecked Sendable {
         throw G102Error.timeout
     }
 
+    /// Pumps the run loop for `duration`, passing every unsolicited HID++ report (software ID 0) to `handler`.
+    public func pumpNotifications(for duration: TimeInterval, handler: (HIDPPResponse) -> Void) {
+        let deadline = Date().addingTimeInterval(duration)
+        while Date() < deadline && valid {
+            while !pending.isEmpty {
+                if let r = HIDPPResponse(pending.removeFirst()), r.softwareID == 0 { handler(r) }
+            }
+            CFRunLoopRunInMode(.defaultMode, 0.01, true)
+        }
+    }
+
     /// Looks up a feature's index via the root feature (0x0000). nil = not supported.
     public func featureIndex(for id: UInt16) throws -> UInt8? {
         if let cached = featureCache[id] { return cached }

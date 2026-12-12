@@ -4,6 +4,7 @@ hidppPacketTests()
 effectEncoderTests()
 presetStoreTests()
 controlLogicTests()
+buttonMappingTests()
 
 if failures > 0 {
     print("FAILED: \(failures) failure(s)")

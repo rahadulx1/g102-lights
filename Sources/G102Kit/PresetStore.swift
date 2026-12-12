@@ -4,6 +4,8 @@ public struct Preset: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
     public var name: String
     public var state: LightingState
+    /// nil for presets saved before button remapping existed.
+    public var buttons: ButtonMap?
 }
 
 /// Current look, the look to restore after "Off", and named presets — persisted on every change.
@@ -13,12 +15,14 @@ public final class PresetStore {
     public var current: LightingState { didSet { write(current, "current") } }
     public var lastOnState: LightingState? { didSet { write(lastOnState, "lastOnState") } }
     public private(set) var presets: [Preset] { didSet { write(presets, "presets") } }
+    public var buttonMap: ButtonMap { didSet { write(buttonMap, "buttonMap") } }
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         current = Self.read(LightingState.self, "current", defaults) ?? .default
         lastOnState = Self.read(LightingState.self, "lastOnState", defaults)
         presets = Self.read([Preset].self, "presets", defaults) ?? []
+        buttonMap = Self.read(ButtonMap.self, "buttonMap", defaults) ?? ButtonMap()
     }
 
     @discardableResult
@@ -31,9 +35,10 @@ public final class PresetStore {
         }
         if let i = presets.firstIndex(where: { $0.name == trimmed }) {
             presets[i].state = current
+            presets[i].buttons = buttonMap
             return presets[i]
         }
-        let p = Preset(id: UUID(), name: trimmed, state: current)
+        let p = Preset(id: UUID(), name: trimmed, state: current, buttons: buttonMap)
         presets.append(p)
         return p
     }
@@ -41,7 +46,9 @@ public final class PresetStore {
     public func delete(_ id: UUID) { presets.removeAll { $0.id == id } }
 
     public func apply(_ id: UUID) {
-        if let p = presets.first(where: { $0.id == id }) { current = p.state }
+        guard let p = presets.first(where: { $0.id == id }) else { return }
+        current = p.state
+        if let b = p.buttons { buttonMap = b }
     }
 
     private func write<T: Encodable>(_ value: T?, _ key: String) {
